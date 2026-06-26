@@ -1,0 +1,49 @@
+name: CI Task Manager
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install flask pytest pytest-cov flake8 radon locust
+
+      - name: Lint check (Flake8)
+        run: |
+          # Quality Gate: Berhenti jika ada syntax error atau undefined names
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+          # Warning saja untuk kerapian style (tidak menggagalkan build)
+          flake8 . --count --exit-zero --statistics
+
+      - name: Run Test with Coverage
+        run: |
+          pytest --cov=app --cov-report=xml --cov-report=term
+
+      - name: Enforce Coverage Quality Gate (Min 80%)
+        run: |
+          python - << 'PY'
+          import xml.etree.ElementTree as ET
+          tree = ET.parse('coverage.xml')
+          root = tree.getroot()
+          lines_valid = int(root.get('lines-valid', '0'))
+          lines_covered = int(root.get('lines-covered', '0'))
+          pct = (lines_covered / lines_valid) * 100 if lines_valid else 0
+          print(f"Current Coverage: {pct:.2f}%")
+          assert pct >= 80, f"Quality Gate Failed: Coverage {pct:.2f}% is below 80%!"
+          PY
